@@ -365,12 +365,28 @@ class ACInfinityController:
             self._state.tmp = get_short(data, 8) / 100
             self._state.hum = get_short(data, 10) / 100
             self._state.vpd = get_short(data, 12) / 100
-            offset = 18 + (self._port - 1) * 4 if self._port else 14
+            if self._port:
+                port_count = physical_port_count(self._state.type)
+                # Newer multi-port firmware prefixes the physical ports with a
+                # four-byte controller block and gives every port an eight-byte
+                # slot. Older firmware emits one four-byte slot per port.
+                extended_port_slots = len(data) >= 22 + port_count * 8
+                if extended_port_slots:
+                    offset = 22 + (self._port - 1) * 8
+                else:
+                    offset = 18 + (self._port - 1) * 4
+            else:
+                extended_port_slots = False
+                offset = 14
             if len(data) >= offset + 4:
                 self._state.fan_type = get_short(data, offset)
                 self._state.fan_state = get_bits(data[offset + 2], 0, 2)
                 self._state.work_type = get_bits(data[offset + 3], 4, 4)
-                level = get_bits(data[offset + 3], 0, 4)
+                level = (
+                    (data[offset + 2] >> 2) & 0x0F
+                    if extended_port_slots
+                    else get_bits(data[offset + 3], 0, 4)
+                )
                 self._state.fan = level if data[offset] != 0xFF and level <= 10 else 0
             self._fire_callbacks(CallbackType.NOTIFICATION)
             return
