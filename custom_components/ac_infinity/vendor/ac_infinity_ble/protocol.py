@@ -115,7 +115,10 @@ class Protocol:
     ) -> bytes:
         """Validate a response frame and return its payload."""
         packet = bytes(data)
-        if len(packet) < 12 or packet[0:2] != bytes((0xA5, 0x13)):
+        # Controller firmware in the field uses both 0x13 and 0x17 as the
+        # response frame type. The remaining header fields and both CRCs are
+        # identical, so retain the strict validation below for either marker.
+        if len(packet) < 12 or packet[0] != 0xA5 or packet[1] not in (0x13, 0x17):
             raise ValueError("not an AC Infinity response frame")
         payload_length = int.from_bytes(packet[2:4], "big")
         if len(packet) != payload_length + 12:

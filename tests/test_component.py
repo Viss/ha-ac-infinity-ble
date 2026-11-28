@@ -45,10 +45,18 @@ LIVE_TELEMETRY_OFF = bytearray.fromhex(
 LIVE_TELEMETRY_ON = bytearray.fromhex(
     "1eff0209031c0000095e1a4d005c0000001213910012ffff0001ffff0001ffff0001"
 )
+LIVE_TYPE_11_TELEMETRY_ON = bytearray.fromhex(
+    "1eff02090730004107931498006a000000041000000013ec1a0200000000ffff"
+    "000100000000ffff0001000000009858000100000000"
+)
 LIVE_ACK = bytes.fromhex("a5130006769585f2000310001200ff011629")
 LIVE_MODEL_RESPONSE = bytes.fromhex(
     "a51300301a6663cc0001100101110105120105130700c25a200064001404"
     "0000000015040000000016080000000000000000170400000000ff00c513"
+)
+LIVE_TYPE_17_MODEL_RESPONSE = bytes.fromhex(
+    "a5170033000273000001100101110109120100130a00c25a200064002000001404"
+    "00000000150400000000160800000000000000001704ffffffffff01f993"
 )
 
 
@@ -113,6 +121,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(values[0x11], b"\x05")
         self.assertEqual(values[0x12], b"\x05")
 
+    def test_type_17_model_response_is_supported(self) -> None:
+        values = Protocol().parse_model_response(
+            LIVE_TYPE_17_MODEL_RESPONSE, 0x0002, 1
+        )
+        self.assertEqual(values[0x10], b"\x01")
+        self.assertEqual(values[0x11], b"\x09")
+        self.assertEqual(values[0x12], b"\x00")
+
     def test_set_acknowledgement_is_validated(self) -> None:
         Protocol().parse_set_response(LIVE_ACK, 0x7695)
         rejected = bytearray(LIVE_ACK)
@@ -162,6 +178,22 @@ class ProtocolTests(unittest.TestCase):
         # The physical port reports ON at zero; global and requested state
         # must not fabricate output for the fan.
         self.assertEqual(controller.state.fan, 0)
+
+    def test_newer_type_11_telemetry_uses_extended_port_slots(self) -> None:
+        controller = object.__new__(ble.ACInfinityController)
+        controller._state = ble.DeviceInfo(type=11, name="G-test", version=7)
+        controller._protocol = Protocol()
+        controller._port = 1
+        controller._callbacks = []
+        controller._notify_future = None
+        controller._pending_sequence = None
+        controller._pending_command = None
+
+        controller._notification_handler(0, LIVE_TYPE_11_TELEMETRY_ON)
+
+        self.assertTrue(controller.is_on)
+        self.assertEqual(controller.speed, 6)
+        self.assertEqual(controller.state.work_type, 2)
 
     def test_control_keeps_connection_open(self) -> None:
         async def exercise() -> None:
